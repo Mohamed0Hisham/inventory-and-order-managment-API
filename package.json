@@ -1,13 +1,15 @@
 {
   "name": "InventoryAndOrderManagment",
   "version": "1.0.0",
-  "description": "",
+  "description": "Inventory and order management API, Assessment Project",
   "main": "index.js",
   "scripts": {
-    "test": "echo \"Error: no test specified\" && exit 1"
+    "dev": "node --watch  --env-file-if-exists=.env src/index.js",
+    "start": "node src/index.js",
+    "test": "node --test --env-file-if-exists=.env.test"
   },
   "keywords": [],
-  "author": "",
+  "author": "Mohamed Hisham",
   "license": "ISC",
   "devEngines": {
     "packageManager": {
