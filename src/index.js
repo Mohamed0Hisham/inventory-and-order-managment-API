@@ -1,10 +1,9 @@
 import express from "express";
-import pg from "pg";
-import { config } from "./config";
-import { migrate } from "./migrate";
+import { config } from "./config.js";
+import { migrate } from "./migrate.js";
+import { checkConnection, pool } from "./db.js";
 
-const pool = new pg.Pool({ connectionString: config.database_url });
-
+await checkConnection();
 await migrate(pool);
 const app = express();
 
