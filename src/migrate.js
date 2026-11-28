@@ -30,7 +30,7 @@ export async function migrate(pool, dir = MIGRATIONS_DIR) {
       if (applied.has(file)) continue; // file already executed
 
       try {
-        const sql = await fs.readFile(path.join(dir, file), "utf8");
+        const sql = await fs.readFile(path.join(dir, file), "utf8"); //the actual sql query
         await client.query("BEGIN");
         await client.query(sql);
         await client.query("INSERT INTO schema_migrations (name) VALUES ($1)", [
