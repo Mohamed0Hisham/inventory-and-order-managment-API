@@ -1,0 +1,833 @@
+openapi: 3.0.3
+info:
+  title: Inventory and Order Management API
+  version: 1.0.0
+  description:
+    Draft contract for customer accounts, product inventory, and order placement. The API operations
+    are planned. The contract defines proposed JSON payloads, pagination, and error codes for implementation.
+servers:
+  - url: http://localhost:{port}/api/v1
+    description: Local development
+    variables:
+      port:
+        default: "3000"
+tags:
+  - name: Authentication
+    description: Customer registration and token issuance.
+  - name: Users
+    description: Authenticated user profiles.
+  - name: Products
+    description: Product catalog and inventory management.
+  - name: Orders
+    description: Order placement and retrieval.
+  - name: Health
+    description: Service readiness.
+security:
+  - bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      tags:
+        - Authentication
+      summary: Register a customer
+      description: Creates an account with the customer role.
+      operationId: registerUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RegisterRequest"
+      responses:
+        "201":
+          description: Customer account created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "409":
+          $ref: "#/components/responses/EmailTaken"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/login:
+    post:
+      tags:
+        - Authentication
+      summary: Sign in
+      description: Verifies credentials and issues a bearer token.
+      operationId: loginUser
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/LoginRequest"
+      responses:
+        "200":
+          description: Credentials accepted.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/AccessToken"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidCredentials"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /users/me:
+    get:
+      tags:
+        - Users
+      summary: Get the current user
+      description: Returns the authenticated user’s profile.
+      operationId: getCurrentUser
+      responses:
+        "200":
+          description: Current user profile.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/User"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /products:
+    get:
+      tags:
+        - Products
+      summary: List products
+      description: Lists products by ascending ID for any authenticated user.
+      operationId: listProducts
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+        - $ref: "#/components/parameters/ProductSearch"
+      responses:
+        "200":
+          description: Page of products.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ProductPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    post:
+      tags:
+        - Products
+      summary: Create a product
+      description: Creates a product. Requires the admin role.
+      operationId: createProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateProductRequest"
+      responses:
+        "201":
+          description: Product created.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /products/{id}:
+    parameters:
+      - $ref: "#/components/parameters/ProductId"
+    get:
+      tags:
+        - Products
+      summary: Get a product
+      description: Returns the specified product to any authenticated user.
+      operationId: getProduct
+      responses:
+        "200":
+          description: Product found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/ProductNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    patch:
+      tags:
+        - Products
+      summary: Update a product
+      description:
+        Updates the supplied fields. Omitted fields retain their current values. Requires the admin
+        role.
+      operationId: updateProduct
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/UpdateProductRequest"
+      responses:
+        "200":
+          description: Product updated.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Product"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ProductNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    delete:
+      tags:
+        - Products
+      summary: Delete a product
+      description: Deletes a product if no order references it. Requires the admin role.
+      operationId: deleteProduct
+      responses:
+        "204":
+          description: Product deleted.
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "404":
+          $ref: "#/components/responses/ProductNotFound"
+        "409":
+          $ref: "#/components/responses/ProductInUse"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /orders:
+    post:
+      tags:
+        - Orders
+      summary: Place an order
+      description:
+        Requires the customer role. The server records current unit prices, calculates the total,
+        and creates the order and deducts stock in one transaction. A rejected order leaves stock unchanged.
+      operationId: createOrder
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/CreateOrderRequest"
+      responses:
+        "201":
+          description: Order placed.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "409":
+          $ref: "#/components/responses/InsufficientStock"
+        "422":
+          $ref: "#/components/responses/OrderProductNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+    get:
+      tags:
+        - Orders
+      summary: List all orders
+      description: Lists orders across all users by descending ID. Requires the admin role.
+      operationId: listOrders
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Page of orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "403":
+          $ref: "#/components/responses/Forbidden"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /orders/me:
+    get:
+      tags:
+        - Orders
+      summary: List the current user’s orders
+      description: Lists orders belonging to the authenticated user by descending ID.
+      operationId: listCurrentUserOrders
+      parameters:
+        - $ref: "#/components/parameters/Page"
+        - $ref: "#/components/parameters/Limit"
+      responses:
+        "200":
+          description: Page of the current user’s orders.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OrderPage"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /orders/{id}:
+    parameters:
+      - $ref: "#/components/parameters/OrderId"
+    get:
+      tags:
+        - Orders
+      summary: Get an order
+      description:
+        Returns the order to its owner or an admin. Returns 404 when the caller cannot view the
+        order.
+      operationId: getOrder
+      responses:
+        "200":
+          description: Order found.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/Order"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/Unauthorized"
+        "404":
+          $ref: "#/components/responses/OrderNotFound"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /health:
+    get:
+      tags:
+        - Health
+      summary: Check service readiness
+      description: Reports whether the API can serve requests that depend on the database.
+      operationId: getHealth
+      security: []
+      responses:
+        "200":
+          description: Service ready.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthReady"
+              example:
+                status: ok
+        "500":
+          $ref: "#/components/responses/InternalError"
+        "503":
+          description: Service unavailable.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/HealthUnavailable"
+              example:
+                status: unavailable
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    Page:
+      name: page
+      in: query
+      description: One-based page number. A page beyond the available records returns an empty items array.
+      schema:
+        type: integer
+        minimum: 1
+        default: 1
+    Limit:
+      name: limit
+      in: query
+      description: Maximum number of records per page. Accepts values from 1 to 100.
+      schema:
+        type: integer
+        minimum: 1
+        maximum: 100
+        default: 20
+    ProductSearch:
+      name: q
+      in: query
+      description: Filter products by a case-insensitive substring of the name.
+      schema:
+        type: string
+        example: lamp
+    ProductId:
+      name: id
+      in: path
+      description: Product identifier.
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+    OrderId:
+      name: id
+      in: path
+      description: Order identifier.
+      required: true
+      schema:
+        $ref: "#/components/schemas/Id"
+  responses:
+    BadRequest:
+      description: The request contains invalid input.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: VALIDATION_ERROR
+            message: The request contains invalid input.
+    Unauthorized:
+      description: A valid bearer token is required.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: UNAUTHORIZED
+            message: A valid bearer token is required.
+      headers:
+        WWW-Authenticate:
+          description: Bearer authentication challenge.
+          schema:
+            type: string
+            example: Bearer
+    Forbidden:
+      description: The authenticated user does not have the required role.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: FORBIDDEN
+            message: The authenticated user does not have the required role.
+    EmailTaken:
+      description: An account already uses this email address.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: EMAIL_TAKEN
+            message: An account already uses this email address.
+    InvalidCredentials:
+      description: The email or password is incorrect.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: INVALID_CREDENTIALS
+            message: The email or password is incorrect.
+    TooManyRequests:
+      description: Too many login attempts. Try again later.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: TOO_MANY_REQUESTS
+            message: Too many login attempts. Try again later.
+      headers:
+        Retry-After:
+          description: Seconds until the caller can retry, when known.
+          schema:
+            type: integer
+            minimum: 1
+    ProductNotFound:
+      description: The product does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: PRODUCT_NOT_FOUND
+            message: The product does not exist.
+    OrderNotFound:
+      description: The order does not exist or is not visible to the caller.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: ORDER_NOT_FOUND
+            message: The order does not exist or is not visible to the caller.
+    ProductInUse:
+      description: The product is referenced by an existing order.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: PRODUCT_IN_USE
+            message: The product is referenced by an existing order.
+    InsufficientStock:
+      description: At least one product has insufficient stock.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: INSUFFICIENT_STOCK
+            message: At least one product has insufficient stock.
+    OrderProductNotFound:
+      description: At least one requested product does not exist.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: PRODUCT_NOT_FOUND
+            message: At least one requested product does not exist.
+    InternalError:
+      description: An unexpected server error occurred.
+      content:
+        application/json:
+          schema:
+            $ref: "#/components/schemas/Error"
+          example:
+            code: INTERNAL_ERROR
+            message: An unexpected server error occurred.
+  schemas:
+    Id:
+      type: string
+      pattern: ^[1-9][0-9]{0,18}$
+      description: Positive decimal identifier encoded as a string to preserve 64-bit precision.
+      example: "42"
+    UnitPrice:
+      type: string
+      pattern: ^(0|[1-9][0-9]{0,9})[.][0-9]{2}$
+      description: Nonnegative decimal amount with exactly two fractional digits.
+      example: "19.95"
+    RegisterRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - email
+        - password
+      properties:
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+          example: sara@example.com
+        password:
+          type: string
+          minLength: 1
+          format: password
+          writeOnly: true
+    LoginRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - email
+        - password
+      properties:
+        email:
+          type: string
+          format: email
+          example: sara@example.com
+        password:
+          type: string
+          minLength: 1
+          format: password
+          writeOnly: true
+    AccessToken:
+      type: object
+      required:
+        - token
+      properties:
+        token:
+          type: string
+          minLength: 1
+          description: JWT to send in the Authorization header as a Bearer token.
+    User:
+      type: object
+      required:
+        - id
+        - name
+        - email
+        - role
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+          minLength: 1
+        email:
+          type: string
+          format: email
+          example: sara@example.com
+        role:
+          type: string
+          enum:
+            - customer
+            - admin
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-15T10:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-15T10:00:00Z"
+    CreateProductRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - name
+        - price
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: Desk lamp
+        price:
+          $ref: "#/components/schemas/UnitPrice"
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          example: 25
+          default: 0
+    UpdateProductRequest:
+      type: object
+      minProperties: 1
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+          minLength: 1
+          example: Desk lamp
+        price:
+          $ref: "#/components/schemas/UnitPrice"
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          example: 25
+    Product:
+      type: object
+      required:
+        - id
+        - name
+        - price
+        - stock
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        name:
+          type: string
+          minLength: 1
+          example: Desk lamp
+        price:
+          $ref: "#/components/schemas/UnitPrice"
+        stock:
+          type: integer
+          minimum: 0
+          maximum: 9007199254740991
+          example: 25
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-15T10:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-15T10:00:00Z"
+    CreateOrderItem:
+      type: object
+      additionalProperties: false
+      required:
+        - productId
+        - quantity
+      properties:
+        productId:
+          $ref: "#/components/schemas/Id"
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 2
+    CreateOrderRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - items
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/CreateOrderItem"
+          minItems: 1
+          description: Each product ID may appear once per order.
+    OrderItem:
+      type: object
+      required:
+        - productId
+        - quantity
+        - unitPrice
+      properties:
+        productId:
+          $ref: "#/components/schemas/Id"
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 2147483647
+          example: 2
+        unitPrice:
+          $ref: "#/components/schemas/UnitPrice"
+    Order:
+      type: object
+      required:
+        - id
+        - userId
+        - items
+        - total
+        - createdAt
+        - updatedAt
+      properties:
+        id:
+          $ref: "#/components/schemas/Id"
+        userId:
+          $ref: "#/components/schemas/Id"
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/OrderItem"
+          minItems: 1
+        total:
+          type: string
+          pattern: ^(0|[1-9][0-9]*)[.][0-9]{2}$
+          description: Sum of quantity times unit price across all items.
+          example: "39.90"
+        createdAt:
+          type: string
+          format: date-time
+          example: "2026-01-15T10:00:00Z"
+        updatedAt:
+          type: string
+          format: date-time
+          example: "2026-01-15T10:00:00Z"
+    Pagination:
+      type: object
+      required:
+        - page
+        - limit
+        - total
+      properties:
+        page:
+          type: integer
+          minimum: 1
+          example: 1
+        limit:
+          type: integer
+          minimum: 1
+          maximum: 100
+          example: 20
+        total:
+          type: integer
+          minimum: 0
+          description: Count of matching records across all pages.
+          example: 35
+    ProductPage:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Product"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    OrderPage:
+      type: object
+      required:
+        - items
+        - pagination
+      properties:
+        items:
+          type: array
+          items:
+            $ref: "#/components/schemas/Order"
+        pagination:
+          $ref: "#/components/schemas/Pagination"
+    HealthReady:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - ok
+    HealthUnavailable:
+      type: object
+      required:
+        - status
+      properties:
+        status:
+          type: string
+          enum:
+            - unavailable
+    Error:
+      type: object
+      required:
+        - code
+        - message
+      properties:
+        code:
+          type: string
+          description: Machine-readable error identifier.
+          example: VALIDATION_ERROR
+        message:
+          type: string
+          description: Human-readable description of the failure.
+          example: The request contains invalid fields.
