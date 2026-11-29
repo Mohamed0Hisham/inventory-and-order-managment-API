@@ -1,16 +1,30 @@
 import { config } from "./config/index.js";
 import { migrate } from "./migrate.js";
 import { checkConnection, pool } from "./db.js";
+import { logger } from "./common/logger.js";
 
 async function main() {
   await checkConnection();
   await migrate(pool);
 
   const server = app.listen(config.port, (error) => {
-    if (error) {
-      console.log("error while booting the server", error);
-      throw error;
-    }
-    console.log("Server is running on port 3000");
+    logger.info({ port: config.port, env: config.nodeEnv }, "server listening");
   });
+
+  // Graceful shutdown: stop accepting requests, let in-flight ones finish,
+  // then release the database connections.
+  const shutdown = (signal) => {
+    logger.info({ signal }, "shutting down");
+    setTimeout(() => {
+      logger.error("shutdown timed out, forcing exit");
+      process.exit(1);
+    }, 10_000).unref();
+
+    server.close(async (err) => {
+      await pool.end();
+      process.exit(err ? 1 : 0);
+    });
+  };
+  process.on("SIGTERM", () => shutdown("SIGTERM"));
+  process.on("SIGINT", () => shutdown("SIGINT"));
 }
