@@ -28,3 +28,19 @@ async function main() {
   process.on("SIGTERM", () => shutdown("SIGTERM"));
   process.on("SIGINT", () => shutdown("SIGINT"));
 }
+
+// After an uncaught error the process state is unknown: log it and let the
+// process manager restart a clean instance.
+process.on("unhandledRejection", (reason) => {
+  logger.fatal({ err: reason }, "unhandled promise rejection");
+  process.exit(1);
+});
+process.on("uncaughtException", (err) => {
+  logger.fatal({ err }, "uncaught exception");
+  process.exit(1);
+});
+
+main().catch((err) => {
+  logger.fatal({ err }, "startup failed");
+  process.exit(1);
+});
