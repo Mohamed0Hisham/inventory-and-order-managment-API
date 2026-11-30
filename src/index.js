@@ -2,6 +2,7 @@ import { config } from "./config/index.js";
 import { migrate } from "./migrate.js";
 import { checkConnection, pool } from "./db.js";
 import { logger } from "./common/logger.js";
+import app from "./app.js";
 
 async function main() {
   await checkConnection();
