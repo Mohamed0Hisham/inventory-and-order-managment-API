@@ -1,16 +1,29 @@
 import express from "express";
 import helmet from "helmet";
 import cors from "cors";
-import authRoutes from "./routes/auth/register.js";
 import { notFound } from "./common/middleware/not-found.js";
 import { errorHandler } from "./common/middleware/error-handler.js";
 import { requestLogger } from "./common/middleware/request-logger.js";
+import routes from "./modules/index.js";
+
+
 
 const app = express();
+
 app.use(requestLogger);
 app.use(cors());
-app.use(helmet());
+app.use(
+  helmet({
+    contentSecurityPolicy: false, // Disable CSP
+    hsts: {
+      maxAge: 31536000, // 1 year
+      includeSubDomains: true,
+    },
+    referrerPolicy: { policy: "same-origin" },
+  }),
+);
 app.use(express.json({ limit: "100kb" }));
+app.disable("x-powered-by");
 
 app.get("/health", async (req, res) => {
   try {
@@ -22,7 +35,7 @@ app.get("/health", async (req, res) => {
   }
 });
 
-app.use("/api/v1/auth", authRoutes);
+app.use("/api/v1", routes);
 app.use(notFound);
 app.use(errorHandler);
 
