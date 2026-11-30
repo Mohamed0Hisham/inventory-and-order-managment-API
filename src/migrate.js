@@ -1,5 +1,6 @@
 import fs from "node:fs/promises";
 import path from "node:path";
+import { logger } from "./common/logger.js";
 
 // get the path to this directory -> step up one level -> get into the migrations directory
 const MIGRATIONS_DIR = path.resolve(import.meta.dirname, "../migrations");
@@ -38,7 +39,7 @@ export async function migrate(pool, dir = MIGRATIONS_DIR) {
         ]);
         await client.query("COMMIT");
 
-        console.log("new migration(s) applied", file);
+        logger.info({ migration: file }, "migration applied");
       } catch (error) {
         await client.query("ROLLBACK");
         throw new Error(`Migration File failed: ${error.message}`);
