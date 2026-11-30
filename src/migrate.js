@@ -10,7 +10,13 @@ export async function migrate(pool, dir = MIGRATIONS_DIR) {
 
   try {
     // not a distributed nor concurrent system, so the lock may not be neccessary here. but it's a good practice.
-    await client.query("SELECT pg_advisory_lock(121212)");
+    const { rows: locks } = await client.query(
+      "SELECT pg_try_advisory_lock(121212) AS locked",
+    );
+    if (!locks[0].locked)
+      throw new Error(
+        "Could not acquire migration lock — another migrator is running",
+      );
 
     // our source of truth regarding what sql migration files has been executed already.
     await client.query(`
@@ -46,9 +52,15 @@ export async function migrate(pool, dir = MIGRATIONS_DIR) {
       }
     }
   } finally {
-    await client
-      .query("SELECT pg_advisory_unlock(121212)")
-      .catch((err) => console.log(`${err.message}`));
-    client.release();
+    try {
+      await client.query("SELECT pg_advisory_unlock(121212)");
+      client.release();
+    } catch (err) {
+      logger.warn(
+        { err },
+        "failed to release advisory lock; destroying connection",
+      );
+      client.release(true);
+    }
   }
 }
