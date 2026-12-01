@@ -1,4 +1,4 @@
-import { email, z } from "zod";
+import { z } from "zod";
 
 const text = () =>
   z.string({
@@ -39,5 +39,11 @@ export const loginSchema = z.object({
     password: text()
       .min(10, "Password must be at least 10 characters")
       .max(128, "Password must be at most 128 characters"),
+  }),
+});
+
+export const refreshSchema = z.object({
+  body: z.strictObject({
+    refreshToken: text().min(1, "Refresh token is required"),
   }),
 });

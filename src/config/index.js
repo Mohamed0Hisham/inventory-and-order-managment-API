@@ -6,6 +6,9 @@ const envSchema = z.object({
     .default("development"),
   PORT: z.coerce.number().int().min(1).max(65535).default(3000),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  JWT_ACCESS_SECRET: z
+    .string()
+    .regex(/^[a-fA-F0-9]{64}$/, "Expected a 32-byte secret encoded as hex"),
   LOG_LEVEL: z
     .enum(["fatal", "error", "warn", "info", "debug", "trace", "silent"])
     .default("info"),
@@ -27,5 +30,6 @@ export const config = Object.freeze({
   nodeEnv: env.NODE_ENV,
   port: env.PORT,
   database_url: env.DATABASE_URL,
+  jwtAccessSecret: env.JWT_ACCESS_SECRET,
   logLevel: env.LOG_LEVEL,
 });

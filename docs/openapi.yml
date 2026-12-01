@@ -57,7 +57,7 @@ paths:
       tags:
         - Authentication
       summary: Sign in
-      description: Verifies credentials and issues a bearer token.
+      description: Verifies credentials and issues an access token and a refresh token.
       operationId: loginUser
       security: []
       requestBody:
@@ -72,13 +72,40 @@ paths:
           content:
             application/json:
               schema:
-                $ref: "#/components/schemas/AccessToken"
+                $ref: "#/components/schemas/TokenPair"
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/InvalidCredentials"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/refresh:
+    post:
+      tags:
+        - Authentication
+      summary: Refresh the access token
+      description: Exchanges a refresh token for a new token pair and invalidates the submitted token.
+      operationId: refreshAccessToken
+      security: []
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: "#/components/schemas/RefreshRequest"
+      responses:
+        "200":
+          description: New access and refresh tokens issued.
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/TokenPair"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "401":
+          $ref: "#/components/responses/InvalidRefreshToken"
         "500":
           $ref: "#/components/responses/InternalError"
   /users/me:
@@ -457,6 +484,8 @@ components:
           example:
             code: INVALID_CREDENTIALS
             message: The email or password is incorrect.
+    InvalidRefreshToken:
+      description: The refresh token is invalid, expired, or already used.
     TooManyRequests:
       description: Too many login attempts. Try again later.
       content:
@@ -573,15 +602,30 @@ components:
           minLength: 1
           format: password
           writeOnly: true
-    AccessToken:
+    RefreshRequest:
+      type: object
+      additionalProperties: false
+      required:
+        - refreshToken
+      properties:
+        refreshToken:
+          type: string
+          minLength: 1
+          writeOnly: true
+    TokenPair:
       type: object
       required:
         - token
+        - refreshToken
       properties:
         token:
           type: string
           minLength: 1
-          description: JWT to send in the Authorization header as a Bearer token.
+          description: JWT valid for 15 minutes. Send it in the Authorization header as a Bearer token.
+        refreshToken:
+          type: string
+          pattern: '^[A-Za-z0-9_-]{43}$'
+          description: Single-use token for the refresh endpoint. The session expires seven days after login.
     User:
       type: object
       required:

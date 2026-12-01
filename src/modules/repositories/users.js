@@ -4,16 +4,15 @@ import { ConflictError } from "../../common/errors.js";
 const PG_UNIQUE_VIOLATION = "23505";
 const EMAIL_UNIQUE_CONSTRAINT = "users_email_key"; // Postgres' default name for UNIQUE on users.email
 
-// The only columns that may ever leave the repository. Never SELECT * from users:
-// the table contains password_hash.
+// Public responses use this projection so they never expose password_hash.
 const PUBLIC_COLUMNS = `id, name, email, role, created_at AS "createdAt"`;
 
 export async function create({ name, email, passwordHash }, db = pool) {
   try {
     const { rows } = await db.query(
-      `INSERT INTO users (name,email, passwordHash)
-            VALUES ($1,$2,$3) 
-            RETURNING ${PUBLIC_COLUMNS}`,
+      `INSERT INTO users (name, email, password_hash)
+       VALUES ($1, $2, $3)
+       RETURNING ${PUBLIC_COLUMNS}`,
       [name, email, passwordHash],
     );
     return rows[0];
@@ -29,4 +28,12 @@ export async function create({ name, email, passwordHash }, db = pool) {
     }
     throw err;
   }
+}
+
+export async function findCredentialsByEmail(email, db = pool) {
+  const { rows } = await db.query(
+    `SELECT id, password_hash AS "passwordHash" FROM users WHERE email = $1`,
+    [email],
+  );
+  return rows[0];
 }
