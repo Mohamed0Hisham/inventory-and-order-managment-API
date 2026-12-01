@@ -2,12 +2,12 @@ import { ValidationError } from "../errors.js";
 
 function toDetails(issues) {
   return issues.flatMap((issue) => {
-    const [location, ...rest] = issue.path;
+    const [location = "request", ...rest] = issue.path;
 
     if (issue.code === "unrecognized_keys") {
       return issue.keys.map((key) => ({
         location,
-        field: [...rest, key].join("."),
+        field: [...rest, key].join(".") || undefined,
         message: "Unknown field",
       }));
     }
@@ -24,12 +24,12 @@ function toDetails(issues) {
 export const validate = (schema) => (req, _res, next) => {
   const result = schema.safeParse({
     body: req.body,
-    param: req.params,
+    params: req.params,
     query: req.query,
   });
   if (!result.success)
     return next(new ValidationError(toDetails(result.error.issues)));
 
   req.valid = result.data;
-  next();
+  return next();
 };
