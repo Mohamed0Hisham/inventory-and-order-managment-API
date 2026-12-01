@@ -2,11 +2,22 @@ import { config } from "./config/index.js";
 import { migrate } from "./migrate.js";
 import { checkConnection, pool } from "./db.js";
 import { logger } from "./common/logger.js";
+import { purgeExpiredFamilies } from "./modules/repositories/refreshTokens.js";
 import app from "./app.js";
+
+async function purgeExpiredSessions() {
+  try {
+    await purgeExpiredFamilies();
+  } catch (err) {
+    logger.error({ err }, "failed to purge expired sessions");
+  }
+}
 
 async function main() {
   await checkConnection();
   await migrate(pool);
+  await purgeExpiredSessions();
+  const sessionPurge = setInterval(purgeExpiredSessions, 60 * 60 * 1000).unref();
 
   const server = app.listen(config.port, (error) => {
     logger.info({ port: config.port, env: config.nodeEnv }, "server listening");
@@ -16,6 +27,7 @@ async function main() {
   // then release the database connections.
   const shutdown = (signal) => {
     logger.info({ signal }, "shutting down");
+    clearInterval(sessionPurge);
     setTimeout(() => {
       logger.error("shutdown timed out, forcing exit");
       process.exit(1);

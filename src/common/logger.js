@@ -1,6 +1,14 @@
 import pino from "pino";
 import { config } from "../config/index.js";
 
+const credentials = [
+  "password",
+  "passwordHash",
+  "password_hash",
+  "accessToken",
+  "refreshToken",
+];
+
 export const logger = pino({
   level: config.logLevel,
 
@@ -9,9 +17,12 @@ export const logger = pino({
       "req.headers.authorization",
       "req.headers.cookie",
       'res.headers["set-cookie"]',
-      "*.password",
-      "*.passwordHash",
-      "*.password_hash",
+      ...credentials.flatMap((field) => [
+        field,
+        `*.${field}`,
+        `*.body.${field}`,
+        `req.valid.body.${field}`,
+      ]),
     ],
     censor: "[REDACTED]",
   },

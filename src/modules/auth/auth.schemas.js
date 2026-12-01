@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { REFRESH_TOKEN_PATTERN } from "../../common/security/refreshToken.js";
 
 const text = () =>
   z.string({
@@ -22,7 +23,9 @@ export const registerSchema = z.object({
       ),
     password: text()
       .min(10, "Password must be at least 10 characters")
-      .max(128, "Password must be at most 128 characters"),
+      .refine((password) => Buffer.byteLength(password, "utf8") <= 72, {
+        message: "Password must be at most 72 UTF-8 bytes",
+      }),
   }),
 });
 
@@ -37,13 +40,16 @@ export const loginSchema = z.object({
           .max(254, "Email can be at most 254 characters"),
       ),
     password: text()
-      .min(10, "Password must be at least 10 characters")
+      .min(1, "Password is required")
       .max(128, "Password must be at most 128 characters"),
   }),
 });
 
 export const refreshSchema = z.object({
   body: z.strictObject({
-    refreshToken: text().min(1, "Refresh token is required"),
+    refreshToken: text().regex(
+      REFRESH_TOKEN_PATTERN,
+      "Refresh token must be a 43-character base64url string",
+    ),
   }),
 });

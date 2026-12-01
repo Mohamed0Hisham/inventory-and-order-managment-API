@@ -1,3 +1,4 @@
+import { createSecretKey } from "node:crypto";
 import { z } from "zod";
 
 const envSchema = z.object({
@@ -25,11 +26,15 @@ if (!parsed.success) {
 }
 
 const env = parsed.data;
+const jwtAccessKey = createSecretKey(Buffer.from(env.JWT_ACCESS_SECRET, "hex"));
+if (jwtAccessKey.symmetricKeySize !== 32) {
+  throw new Error("JWT_ACCESS_SECRET must decode to 32 bytes");
+}
 
 export const config = Object.freeze({
   nodeEnv: env.NODE_ENV,
   port: env.PORT,
   database_url: env.DATABASE_URL,
-  jwtAccessSecret: env.JWT_ACCESS_SECRET,
+  jwtAccessKey,
   logLevel: env.LOG_LEVEL,
 });

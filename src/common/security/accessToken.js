@@ -1,40 +1,44 @@
 import { randomUUID } from "node:crypto";
 import jwt from "jsonwebtoken";
 import { config } from "../../config/index.js";
+import { isActiveFamily } from "../../modules/repositories/refreshTokens.js";
 import { UnauthorizedError } from "../errors.js";
 
-const key = Buffer.from(config.jwtAccessSecret, "hex");
 const issuer = "inventory-and-order-management";
 const audience = "inventory-api";
+export const ACCESS_TOKEN_TTL_SECONDS = 15 * 60;
 
-export function signAccessToken(userId) {
-  return jwt.sign({}, key, {
+export function signAccessToken(userId, familyId) {
+  return jwt.sign({ sid: familyId }, config.jwtAccessKey, {
     algorithm: "HS256",
     issuer,
     audience,
     subject: String(userId),
     jwtid: randomUUID(),
-    expiresIn: "15m",
+    expiresIn: ACCESS_TOKEN_TTL_SECONDS,
   });
 }
 
-export function verifyAccessToken(token) {
+export async function verifyAccessToken(token) {
+  let claims;
   try {
-    const claims = jwt.verify(token, key, {
+    claims = jwt.verify(token, config.jwtAccessKey, {
       algorithms: ["HS256"],
       issuer,
       audience,
     });
-    if (
-      typeof claims === "object" &&
-      typeof claims.sub === "string" &&
-      /^[1-9]\d{0,18}$/.test(claims.sub) &&
-      Number.isInteger(claims.exp)
-    ) {
-      return claims;
-    }
   } catch (error) {
     if (!(error instanceof jwt.JsonWebTokenError)) throw error;
+  }
+
+  if (
+    claims &&
+    typeof claims.sub === "string" &&
+    typeof claims.sid === "string" &&
+    Number.isInteger(claims.exp) &&
+    (await isActiveFamily(claims.sid, claims.sub))
+  ) {
+    return claims;
   }
 
   throw new UnauthorizedError({

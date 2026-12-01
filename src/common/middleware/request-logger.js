@@ -22,7 +22,7 @@ export const requestLogger = pinoHttp({
     req: (req) => ({
       id: req.id,
       method: req.method,
-      url: req.url,
+      url: req.url?.split("?", 1)[0],
       ip: req.remoteAddress,
       userAgent: req.headers["user-agent"],
     }),

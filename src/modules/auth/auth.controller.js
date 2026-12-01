@@ -1,3 +1,4 @@
+import { UnauthorizedError } from "../../common/errors.js";
 import * as authService from "./auth.service.js";
 
 export async function register(req, res) {
@@ -8,10 +9,14 @@ export async function register(req, res) {
 }
 
 export async function login(req, res) {
-  const { userId, token, refreshToken } = await authService.login(req.valid.body);
-
-  req.log.info({ userId }, "user has logged in");
-  return res.set("Cache-Control", "no-store").json({ token, refreshToken });
+  try {
+    const { userId, tokens } = await authService.login(req.valid.body);
+    req.log.info({ userId }, "user has logged in");
+    return res.set("Cache-Control", "no-store").json(tokens);
+  } catch (error) {
+    if (error instanceof UnauthorizedError) req.log.warn({ ip: req.ip }, "login rejected");
+    throw error;
+  }
 }
 
 export async function refresh(req, res) {

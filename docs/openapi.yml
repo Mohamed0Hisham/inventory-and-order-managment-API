@@ -57,7 +57,11 @@ paths:
       tags:
         - Authentication
       summary: Sign in
-      description: Verifies credentials and issues an access token and a refresh token.
+      description: >-
+        Verifies credentials and starts a session. Each user can have up to five
+        sessions. A new login evicts the oldest session when the limit is reached.
+        Login is limited to 20 requests per IP and five failed attempts per email
+        in a 15-minute window per server process.
       operationId: loginUser
       security: []
       requestBody:
@@ -86,7 +90,12 @@ paths:
       tags:
         - Authentication
       summary: Refresh the access token
-      description: Exchanges a refresh token for a new token pair and invalidates the submitted token.
+      description: >-
+        Exchanges a refresh token for a new token pair. If the response is lost,
+        retry the submitted token within 20 seconds to recover its successor while
+        it is current. Reusing a rotated token after the retry window revokes the
+        session and requires login again. Refresh is limited to 60 requests per
+        IP in a 15-minute window per server process.
       operationId: refreshAccessToken
       security: []
       requestBody:
@@ -106,6 +115,8 @@ paths:
           $ref: "#/components/responses/BadRequest"
         "401":
           $ref: "#/components/responses/InvalidRefreshToken"
+        "429":
+          $ref: "#/components/responses/TooManyRequests"
         "500":
           $ref: "#/components/responses/InternalError"
   /users/me:
@@ -485,16 +496,16 @@ components:
             code: INVALID_CREDENTIALS
             message: The email or password is incorrect.
     InvalidRefreshToken:
-      description: The refresh token is invalid, expired, or already used.
+      description: The refresh token is invalid, expired, or was used outside the permitted retry.
     TooManyRequests:
-      description: Too many login attempts. Try again later.
+      description: Too many authentication requests. Try again later.
       content:
         application/json:
           schema:
             $ref: "#/components/schemas/Error"
           example:
             code: TOO_MANY_REQUESTS
-            message: Too many login attempts. Try again later.
+            message: Too many authentication requests. Try again later.
       headers:
         Retry-After:
           description: Seconds until the caller can retry, when known.
@@ -583,7 +594,9 @@ components:
           example: sara@example.com
         password:
           type: string
-          minLength: 1
+          minLength: 10
+          maxLength: 72
+          description: Maximum of 72 bytes when encoded as UTF-8.
           format: password
           writeOnly: true
     LoginRequest:
@@ -600,6 +613,7 @@ components:
         password:
           type: string
           minLength: 1
+          maxLength: 128
           format: password
           writeOnly: true
     RefreshRequest:
@@ -610,22 +624,32 @@ components:
       properties:
         refreshToken:
           type: string
-          minLength: 1
+          pattern: '^[A-Za-z0-9_-]{43}$'
           writeOnly: true
     TokenPair:
       type: object
       required:
-        - token
+        - accessToken
+        - tokenType
+        - expiresIn
         - refreshToken
       properties:
-        token:
+        accessToken:
           type: string
           minLength: 1
-          description: JWT valid for 15 minutes. Send it in the Authorization header as a Bearer token.
+          description: JWT to send in the Authorization header as a Bearer token.
+        tokenType:
+          type: string
+          enum:
+            - Bearer
+        expiresIn:
+          type: integer
+          description: Access token lifetime in seconds, subject to session expiry and revocation.
+          example: 900
         refreshToken:
           type: string
           pattern: '^[A-Za-z0-9_-]{43}$'
-          description: Single-use token for the refresh endpoint. The session expires seven days after login.
+          description: Token to exchange at the refresh endpoint. The session expires seven days after login.
     User:
       type: object
       required:

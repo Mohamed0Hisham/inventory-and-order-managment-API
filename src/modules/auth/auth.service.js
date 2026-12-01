@@ -1,13 +1,34 @@
 import { UnauthorizedError } from "../../common/errors.js";
-import { signAccessToken } from "../../common/security/accessToken.js";
+import { logger } from "../../common/logger.js";
+import {
+  ACCESS_TOKEN_TTL_SECONDS,
+  signAccessToken,
+} from "../../common/security/accessToken.js";
 import { passwordCompare } from "../../common/security/passwordCompare.js";
 import { hashPassword } from "../../common/security/passwordHash.js";
 import {
+  deriveNextRefreshToken,
   generateRefreshToken,
   hashRefreshToken,
 } from "../../common/security/refreshToken.js";
 import * as refreshTokenRepo from "../repositories/refreshTokens.js";
 import * as userRepo from "../repositories/users.js";
+
+function tokenPair(family, refreshToken) {
+  return {
+    accessToken: signAccessToken(family.userId, family.id),
+    tokenType: "Bearer",
+    expiresIn: ACCESS_TOKEN_TTL_SECONDS,
+    refreshToken,
+  };
+}
+
+function invalidCredentials() {
+  return new UnauthorizedError({
+    code: "INVALID_CREDENTIALS",
+    message: "The email or password is incorrect",
+  });
+}
 
 export async function register({ name, email, password }) {
   const passwordHash = await hashPassword(password);
@@ -17,36 +38,38 @@ export async function register({ name, email, password }) {
 export async function login({ email, password }) {
   const user = await userRepo.findCredentialsByEmail(email);
   if (!(await passwordCompare(password, user?.passwordHash))) {
-    throw new UnauthorizedError({
-      code: "INVALID_CREDENTIALS",
-      message: "The email or password is incorrect",
-    });
+    throw invalidCredentials();
   }
 
-  const token = signAccessToken(user.id);
   const refreshToken = generateRefreshToken();
-  await refreshTokenRepo.create({
+  const family = await refreshTokenRepo.create({
     userId: user.id,
+    passwordHash: user.passwordHash,
     tokenHash: hashRefreshToken(refreshToken),
   });
-  return { userId: user.id, token, refreshToken };
+  if (!family) throw invalidCredentials();
+
+  return { userId: user.id, tokens: tokenPair(family, refreshToken) };
 }
 
 export async function refresh({ refreshToken }) {
-  const nextRefreshToken = generateRefreshToken();
-  const session = await refreshTokenRepo.rotate({
+  const nextRefreshToken = deriveNextRefreshToken(refreshToken);
+  const family = await refreshTokenRepo.rotate({
     tokenHash: hashRefreshToken(refreshToken),
     nextTokenHash: hashRefreshToken(nextRefreshToken),
   });
-  if (!session) {
+  if (family?.reused) {
+    logger.warn(
+      { userId: family.userId, familyId: family.id },
+      "refresh token reuse revoked session",
+    );
+  }
+  if (!family || family.reused) {
     throw new UnauthorizedError({
       code: "INVALID_REFRESH_TOKEN",
       message: "A valid refresh token is required",
     });
   }
 
-  return {
-    token: signAccessToken(session.userId),
-    refreshToken: nextRefreshToken,
-  };
+  return tokenPair(family, nextRefreshToken);
 }

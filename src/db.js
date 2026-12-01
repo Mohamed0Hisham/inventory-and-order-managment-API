@@ -15,3 +15,23 @@ pool.on("error", (err) => {
 export async function checkConnection() {
   await pool.query("SELECT 1"); // throws a clear error if the DB is unreachable
 }
+
+export async function withTransaction(run) {
+  const client = await pool.connect();
+  let releaseError;
+  try {
+    await client.query("BEGIN");
+    const result = await run(client);
+    await client.query("COMMIT");
+    return result;
+  } catch (error) {
+    try {
+      await client.query("ROLLBACK");
+    } catch (rollbackError) {
+      releaseError = rollbackError;
+    }
+    throw error;
+  } finally {
+    client.release(releaseError);
+  }
+}
