@@ -61,7 +61,7 @@ export function errorHandler(err, req, res, next) {
 
   const known = toHttpError(err);
 
-  // A bug or an outage. Log everything here, tell the client nothing.
+  // the default null value, A bug or an outage. Log everything here, tell the client nothing.
   if (!known) {
     res.err = err; // pino-http attaches it to the request-completion log line
     return res.status(500).json({
@@ -73,7 +73,8 @@ export function errorHandler(err, req, res, next) {
     });
   }
 
-  res.status(known.status).json({
+  if (err.cause !== undefined) res.err = err;
+  return res.status(known.status).json({
     error: {
       code: known.code,
       message: known.message,

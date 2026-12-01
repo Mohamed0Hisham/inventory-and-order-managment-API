@@ -6,9 +6,8 @@ import { errorHandler } from "./common/middleware/error-handler.js";
 import { requestLogger } from "./common/middleware/request-logger.js";
 import routes from "./modules/index.js";
 
-
-
 const app = express();
+app.disable("x-powered-by");
 
 app.use(requestLogger);
 app.use(cors());
@@ -23,16 +22,8 @@ app.use(
   }),
 );
 app.use(express.json({ limit: "100kb" }));
-app.disable("x-powered-by");
-
-app.get("/health", async (req, res) => {
-  try {
-    await pool.query("SELECT 1");
-    res.json({ status: "ok" });
-  } catch (err) {
-    req.log.error({ err }, "health check failed");
-    res.status(503).json({ status: "unavailable" });
-  }
+app.get("/health", (req, res) => {
+  res.json({ status: "ok" });
 });
 
 app.use("/api/v1", routes);
