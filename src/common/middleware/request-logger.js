@@ -7,7 +7,7 @@ const SAFE_REQUEST_ID = /^[\w-]{8,64}$/;
 export const requestLogger = pinoHttp({
   logger,
 
-  getReqId(req, res) {
+  genReqId(req, res) {
     const incoming = req.headers["x-request-id"];
     const id =
       typeof incoming === "string" && SAFE_REQUEST_ID.test(incoming)

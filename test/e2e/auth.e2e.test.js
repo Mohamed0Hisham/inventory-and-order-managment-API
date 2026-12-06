@@ -1,72 +1,10 @@
 import assert from "node:assert/strict";
-import { spawn } from "node:child_process";
-import { once } from "node:events";
-import { createServer } from "node:net";
 import { test } from "node:test";
-import { setTimeout as delay } from "node:timers/promises";
 import supertest from "supertest";
 import { createTestDatabase } from "../support/database.js";
-import { authTestEnvironment } from "../support/environment.js";
+import { startApi } from "../support/server.js";
 
 const authPath = "/api/v1/auth/";
-
-async function freePort() {
-  const reservation = createServer().listen(0, "127.0.0.1");
-  await once(reservation, "listening");
-  const { port } = reservation.address();
-  const closed = once(reservation, "close");
-  reservation.close();
-  await closed;
-  return port;
-}
-
-function startServer({ databaseUrl, port }) {
-  const child = spawn(process.execPath, ["src/index.js"], {
-    cwd: new URL("../../", import.meta.url),
-    env: { ...process.env, ...authTestEnvironment({ databaseUrl, port }), LOG_LEVEL: "warn" },
-    stdio: ["ignore", "pipe", "pipe"],
-  });
-  const closed = new Promise((resolve) => child.once("close", resolve));
-  let output = "";
-  let startupError;
-  const record = (chunk) => { output = (output + chunk).slice(-8_000); };
-  child.stdout.on("data", record);
-  child.stderr.on("data", record);
-  child.once("error", (error) => { startupError = error; });
-  const origin = `http://127.0.0.1:${port}`;
-
-  return {
-    origin,
-    async ready() {
-      const deadline = Date.now() + 10_000;
-      while (Date.now() < deadline) {
-        if (startupError) throw startupError;
-        if (child.exitCode !== null || child.signalCode !== null) {
-          await closed;
-          break;
-        }
-        const response = await fetch(origin + "/health", { signal: AbortSignal.timeout(500) })
-          .catch(() => undefined);
-        if (response?.ok) {
-          assert.deepEqual(await response.json(), { status: "ok" });
-          return;
-        }
-        await response?.body?.cancel();
-        await delay(40);
-      }
-      throw new Error("API did not become ready.\n" + output);
-    },
-    async stop() {
-      child.kill("SIGTERM");
-      const forceStop = setTimeout(() => child.kill("SIGKILL"), 3_000).unref();
-      try {
-        await closed;
-      } finally {
-        clearTimeout(forceStop);
-      }
-    },
-  };
-}
 
 test("clients can sign in, read their profile, refresh, and sign out", { timeout: 30_000 }, async (t) => {
   const database = await createTestDatabase();
@@ -78,7 +16,7 @@ test("clients can sign in, read their profile, refresh, and sign out", { timeout
       await database.close();
     }
   });
-  server = startServer({ databaseUrl: database.url, port: await freePort() });
+  server = await startApi({ databaseUrl: database.url });
   await server.ready();
 
   const api = supertest(server.origin);

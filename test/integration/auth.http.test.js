@@ -313,6 +313,77 @@ describe("authentication HTTP integration", { timeout: 60_000 }, () => {
     }
   });
 
+  test("a password change revokes all sessions and rejects session creation with the old hash", async () => {
+    const email = "password-change@example.test";
+    const otherEmail = "password-unrelated@example.test";
+    const user = await register(email);
+    await register(otherEmail);
+    const { rows: [credentials] } = await pool.query("SELECT password_hash FROM users WHERE id = $1", [user.id]);
+    const existingSessions = [await login(email), await login(email)];
+    const unrelated = await login(otherEmail);
+    const newPassword = "replacement password 456";
+    await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [
+      await bcrypt.hash(newPassword, 4), user.id,
+    ]);
+
+    assert.equal(await countFamilies(user.id), 0);
+    for (const session of existingSessions) {
+      await rejectAccess(logout("logout", session));
+      await rejectRefresh(session);
+    }
+    const { create } = await import("../../src/modules/repositories/refreshTokens.js");
+    assert.equal(await create({
+      userId: user.id,
+      passwordHash: credentials.password_hash,
+      tokenHash: createHash("sha256").update("test stale credential").digest(),
+    }), undefined);
+    assert.equal(await countFamilies(user.id), 0);
+
+    await expectError(post("login").send({ email, password }), 401, "INVALID_CREDENTIALS");
+    await post("login").send({ email, password: newPassword }).expect(200);
+    await refresh(unrelated).expect(200);
+  });
+
+  test("expired session cleanup skips locked families and cascades their tokens after release", async () => {
+    const email = "session-cleanup@example.test";
+    const user = await register(email);
+    const expired = [await login(email), await login(email)];
+    const active = await login(email);
+    const [locked, unlocked] = expired.map(({ accessToken }) => jwt.decode(accessToken).sid);
+    await pool.query("UPDATE refresh_token_families SET expires_at = now() - interval '1 minute' WHERE id = ANY($1::uuid[])", [
+      [locked, unlocked],
+    ]);
+
+    const { purgeExpiredFamilies } = await import("../../src/modules/repositories/refreshTokens.js");
+    const blocker = await pool.connect();
+    let purge;
+    let timeout;
+    try {
+      await blocker.query("BEGIN");
+      await blocker.query("SELECT id FROM refresh_token_families WHERE id = $1 FOR UPDATE", [locked]);
+      purge = purgeExpiredFamilies();
+      const deadline = new Promise((_, reject) => {
+        timeout = setTimeout(() => reject(new Error("cleanup waited for a locked family")), 3_000);
+      });
+      await Promise.race([purge, deadline]);
+      const { rows } = await pool.query("SELECT family_id FROM refresh_tokens WHERE family_id = ANY($1::uuid[])", [
+        [locked, unlocked],
+      ]);
+      assert.deepEqual(rows, [{ family_id: locked }]);
+    } finally {
+      clearTimeout(timeout);
+      await blocker.query("ROLLBACK");
+      blocker.release();
+      await purge;
+    }
+
+    await purgeExpiredFamilies();
+    const { rowCount } = await pool.query("SELECT 1 FROM refresh_tokens WHERE family_id = $1", [locked]);
+    assert.equal(rowCount, 0);
+    assert.equal(await countFamilies(user.id), 1);
+    await refresh(active).expect(200);
+  });
+
   test("login rate limits normalize email and distinguish failed from successful attempts", async () => {
     const email = "limited@example.test";
     await register(email);
