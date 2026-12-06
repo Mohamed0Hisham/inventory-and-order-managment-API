@@ -6,7 +6,10 @@
   "scripts": {
     "dev": "node --watch  --env-file-if-exists=.env src/index.js",
     "start": "node src/index.js",
-    "test": "node --test --env-file-if-exists=.env.test"
+    "test": "node --env-file-if-exists=.env.test --experimental-test-module-mocks --test \"test/unit/*.test.js\" \"test/integration/*.test.js\" \"test/e2e/*.test.js\"",
+    "test:unit": "node --experimental-test-module-mocks --test \"test/unit/*.test.js\"",
+    "test:integration": "node --env-file-if-exists=.env.test --test \"test/integration/*.test.js\"",
+    "test:e2e": "node --env-file-if-exists=.env.test --test \"test/e2e/*.test.js\""
   },
   "keywords": [],
   "author": "Mohamed Hisham",

@@ -1,4 +1,5 @@
 Assessment E.odt
 node_modules
 .env
+.env.test
 codebase.md
