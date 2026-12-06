@@ -19,6 +19,13 @@ export function signAccessToken(userId, familyId) {
   });
 }
 
+export function invalidAccessToken() {
+  return new UnauthorizedError({
+    code: "INVALID_ACCESS_TOKEN",
+    message: "A valid bearer token is required",
+  });
+}
+
 export async function verifyAccessToken(token) {
   let claims;
   try {
@@ -41,8 +48,5 @@ export async function verifyAccessToken(token) {
     return claims;
   }
 
-  throw new UnauthorizedError({
-    code: "INVALID_ACCESS_TOKEN",
-    message: "A valid bearer token is required",
-  });
+  throw invalidAccessToken();
 }

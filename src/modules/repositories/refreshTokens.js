@@ -87,6 +87,31 @@ export async function isActiveFamily(familyId, userId) {
   return rowCount === 1;
 }
 
+export async function revoke({ userId, familyId }) {
+  await pool.query(
+    "DELETE FROM refresh_token_families WHERE user_id = $1 AND id = $2",
+    [userId, familyId],
+  );
+}
+
+export async function revokeAll({ userId, familyId }) {
+  return withTransaction(async (client) => {
+    // Use the same account lock as login to order revocation and session creation.
+    await client.query("SELECT id FROM users WHERE id = $1 FOR UPDATE", [userId]);
+
+    // The caller's session may have been revoked while waiting for the account lock.
+    const { rowCount } = await client.query(
+      `SELECT 1 FROM refresh_token_families
+       WHERE user_id = $1 AND id = $2 AND expires_at > now() FOR UPDATE`,
+      [userId, familyId],
+    );
+    if (rowCount === 0) return false;
+
+    await client.query("DELETE FROM refresh_token_families WHERE user_id = $1", [userId]);
+    return true;
+  });
+}
+
 export async function purgeExpiredFamilies() {
   await pool.query(
     `DELETE FROM refresh_token_families WHERE id IN (

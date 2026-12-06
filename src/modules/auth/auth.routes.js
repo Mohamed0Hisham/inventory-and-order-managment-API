@@ -1,4 +1,5 @@
 import { Router } from "express";
+import { requireAccessToken } from "../../common/middleware/require-access-token.js";
 import { validate } from "../../common/middleware/validate.js";
 import {
   limitLoginByEmail,
@@ -18,4 +19,6 @@ router.post(
   authController.login,
 );
 router.post("/refresh", limitRefreshByIp, validate(refreshSchema), authController.refresh);
+router.post("/logout", requireAccessToken, authController.logout);
+router.post("/logout-all", requireAccessToken, authController.logoutAll);
 export default router;

@@ -13,7 +13,7 @@ servers:
         default: "3000"
 tags:
   - name: Authentication
-    description: Customer registration and token issuance.
+    description: Customer registration and session management.
   - name: Users
     description: Authenticated user profiles.
   - name: Products
@@ -117,6 +117,34 @@ paths:
           $ref: "#/components/responses/InvalidRefreshToken"
         "429":
           $ref: "#/components/responses/TooManyRequests"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/logout:
+    post:
+      tags:
+        - Authentication
+      summary: Sign out of the current session
+      description: Revokes every access and refresh token for the session identified by the bearer token.
+      operationId: logoutUser
+      responses:
+        "204":
+          description: The current session was revoked.
+        "401":
+          $ref: "#/components/responses/InvalidAccessToken"
+        "500":
+          $ref: "#/components/responses/InternalError"
+  /auth/logout-all:
+    post:
+      tags:
+        - Authentication
+      summary: Sign out of all sessions
+      description: Revokes all access and refresh tokens for the authenticated account, including the current session.
+      operationId: logoutAllSessions
+      responses:
+        "204":
+          description: All sessions for the authenticated account were revoked.
+        "401":
+          $ref: "#/components/responses/InvalidAccessToken"
         "500":
           $ref: "#/components/responses/InternalError"
   /users/me:
@@ -468,6 +496,27 @@ components:
           schema:
             type: string
             example: Bearer
+    InvalidAccessToken:
+      description: The bearer access token is missing, invalid, expired, or belongs to a revoked session.
+      headers:
+        WWW-Authenticate:
+          description: Bearer authentication challenge.
+          schema:
+            type: string
+            example: Bearer
+      content:
+        application/json:
+          schema:
+            type: object
+            required:
+              - error
+            properties:
+              error:
+                $ref: "#/components/schemas/Error"
+          example:
+            error:
+              code: INVALID_ACCESS_TOKEN
+              message: A valid bearer token is required
     Forbidden:
       description: The authenticated user does not have the required role.
       content:

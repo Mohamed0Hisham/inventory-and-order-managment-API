@@ -2,6 +2,7 @@ import { UnauthorizedError } from "../../common/errors.js";
 import { logger } from "../../common/logger.js";
 import {
   ACCESS_TOKEN_TTL_SECONDS,
+  invalidAccessToken,
   signAccessToken,
 } from "../../common/security/accessToken.js";
 import { passwordCompare } from "../../common/security/passwordCompare.js";
@@ -72,4 +73,12 @@ export async function refresh({ refreshToken }) {
   }
 
   return tokenPair(family, nextRefreshToken);
+}
+
+export async function logout(session) {
+  await refreshTokenRepo.revoke(session);
+}
+
+export async function logoutAll(session) {
+  if (!(await refreshTokenRepo.revokeAll(session))) throw invalidAccessToken();
 }

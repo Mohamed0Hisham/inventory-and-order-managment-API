@@ -74,6 +74,7 @@ export function errorHandler(err, req, res, next) {
   }
 
   if (err.cause !== undefined) res.err = err;
+  if (known.code === "INVALID_ACCESS_TOKEN") res.set("WWW-Authenticate", "Bearer");
   return res.status(known.status).json({
     error: {
       code: known.code,

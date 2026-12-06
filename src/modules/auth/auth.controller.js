@@ -23,3 +23,13 @@ export async function refresh(req, res) {
   const tokens = await authService.refresh(req.valid.body);
   return res.set("Cache-Control", "no-store").json(tokens);
 }
+
+export async function logout(req, res) {
+  await authService.logout(req.auth);
+  return res.status(204).end();
+}
+
+export async function logoutAll(req, res) {
+  await authService.logoutAll(req.auth);
+  return res.status(204).end();
+}
