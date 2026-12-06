@@ -323,7 +323,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "403":
           $ref: "#/components/responses/Forbidden"
         "409":
@@ -351,7 +351,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "403":
           $ref: "#/components/responses/Forbidden"
         "500":
@@ -376,7 +376,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "500":
           $ref: "#/components/responses/InternalError"
   /orders/{id}:
@@ -400,7 +400,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "404":
           $ref: "#/components/responses/OrderNotFound"
         "500":
@@ -580,10 +580,11 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: ORDER_NOT_FOUND
-            message: The order does not exist or is not visible to the caller.
+            error:
+              code: ORDER_NOT_FOUND
+              message: The order does not exist or is not visible to the caller
     ProductInUse:
       description: The product is referenced by an existing order.
       content:
@@ -599,19 +600,21 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: INSUFFICIENT_STOCK
-            message: At least one product has insufficient stock.
+            error:
+              code: INSUFFICIENT_STOCK
+              message: At least one product has insufficient stock
     OrderProductNotFound:
       description: At least one requested product does not exist.
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: PRODUCT_NOT_FOUND
-            message: At least one requested product does not exist.
+            error:
+              code: PRODUCT_NOT_FOUND
+              message: At least one requested product does not exist
     InternalError:
       description: An unexpected server error occurred.
       content:
@@ -862,6 +865,7 @@ components:
           $ref: "#/components/schemas/Id"
         items:
           type: array
+          description: Purchased items sorted by ascending product ID.
           items:
             $ref: "#/components/schemas/OrderItem"
           minItems: 1
