@@ -192,7 +192,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "500":
           $ref: "#/components/responses/InternalError"
     post:
@@ -217,7 +217,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "403":
           $ref: "#/components/responses/Forbidden"
         "500":
@@ -241,7 +241,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "404":
           $ref: "#/components/responses/ProductNotFound"
         "500":
@@ -270,7 +270,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
@@ -289,7 +289,7 @@ paths:
         "400":
           $ref: "#/components/responses/BadRequest"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "403":
           $ref: "#/components/responses/Forbidden"
         "404":
@@ -446,6 +446,7 @@ components:
       schema:
         type: integer
         minimum: 1
+        maximum: 9007199254740991
         default: 1
     Limit:
       name: limit
@@ -459,7 +460,7 @@ components:
     ProductSearch:
       name: q
       in: query
-      description: Filter products by a case-insensitive substring of the name.
+      description: Filter products by a case-insensitive literal substring of the name.
       schema:
         type: string
         example: lamp
@@ -483,10 +484,11 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: VALIDATION_ERROR
-            message: The request contains invalid input.
+            error:
+              code: VALIDATION_ERROR
+              message: Request validation failed
     Unauthorized:
       description: A valid bearer token is required.
       content:
@@ -523,10 +525,11 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: FORBIDDEN
-            message: The authenticated user does not have the required role.
+            error:
+              code: FORBIDDEN
+              message: You do not have permission to do this
     EmailTaken:
       description: An account already uses this email address.
       content:
@@ -567,10 +570,11 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: PRODUCT_NOT_FOUND
-            message: The product does not exist.
+            error:
+              code: PRODUCT_NOT_FOUND
+              message: The product does not exist
     OrderNotFound:
       description: The order does not exist or is not visible to the caller.
       content:
@@ -585,10 +589,11 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: PRODUCT_IN_USE
-            message: The product is referenced by an existing order.
+            error:
+              code: PRODUCT_IN_USE
+              message: The product is referenced by an existing order
     InsufficientStock:
       description: At least one product has insufficient stock.
       content:
@@ -883,6 +888,7 @@ components:
         page:
           type: integer
           minimum: 1
+          maximum: 9007199254740991
           example: 1
         limit:
           type: integer

@@ -39,6 +39,11 @@ export async function findPublicById(userId, db = pool) {
   return rows[0];
 }
 
+export async function findRoleById(userId, db = pool) {
+  const { rows } = await db.query("SELECT role FROM users WHERE id = $1", [userId]);
+  return rows[0]?.role;
+}
+
 export async function findCredentialsByEmail(email, db = pool) {
   const { rows } = await db.query(
     `SELECT id, password_hash AS "passwordHash" FROM users WHERE email = $1`,
