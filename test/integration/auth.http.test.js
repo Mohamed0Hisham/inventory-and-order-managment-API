@@ -69,6 +69,16 @@ describe("authentication HTTP integration", { timeout: 60_000 }, () => {
     return post(endpoint).set("Authorization", "Bearer " + accessToken);
   }
 
+  function expiredAccessToken(accessToken) {
+    const { sid, sub, aud, iss } = jwt.decode(accessToken);
+    return jwt.sign({ sid }, Buffer.from(process.env.JWT_ACCESS_SECRET, "hex"), {
+      audience: aud,
+      issuer: iss,
+      subject: sub,
+      expiresIn: -1,
+    });
+  }
+
   async function expectError(request, status, code) {
     const { body } = await request.expect(status);
     assert.equal(body.error.code, code);
@@ -110,6 +120,7 @@ describe("authentication HTTP integration", { timeout: 60_000 }, () => {
     }
     assert.match(user.id, /^\d+$/);
     assert.ok(Number.isFinite(Date.parse(user.createdAt)));
+    assert.equal(user.updatedAt, user.createdAt);
 
     const { rows: [stored] } = await pool.query("SELECT * FROM users WHERE id = $1", [user.id]);
     assert.equal(stored.email, email);
@@ -201,13 +212,7 @@ describe("authentication HTTP integration", { timeout: 60_000 }, () => {
     const email = "bearer@example.test";
     await register(email);
     const tokens = await login(email);
-    const { sid, sub, aud, iss } = jwt.decode(tokens.accessToken);
-    const expired = jwt.sign({ sid }, Buffer.from(process.env.JWT_ACCESS_SECRET, "hex"), {
-      audience: aud,
-      issuer: iss,
-      subject: sub,
-      expiresIn: -1,
-    });
+    const expired = expiredAccessToken(tokens.accessToken);
     for (const endpoint of ["logout", "logout-all"]) {
       await rejectAccess(post(endpoint));
       await rejectAccess(post(endpoint).set("Authorization", "Basic invalid"));
@@ -326,5 +331,76 @@ describe("authentication HTTP integration", { timeout: 60_000 }, () => {
       }
       await expectError(post(endpoint).send({}).expect("Retry-After", /^\d+$/), 429, "TOO_MANY_REQUESTS");
     }
+  });
+
+  describe("GET /api/v1/users/me", () => {
+    function getProfile() {
+      return api.get("/api/v1/users/me").timeout({ deadline: 8_000 });
+    }
+
+    test("returns only the signed-in customer's public profile", async () => {
+      const user = await register("profile-customer@example.test");
+      const other = await register("profile-other@example.test");
+      const { accessToken } = await login(user.email);
+      const { body } = await getProfile()
+        .query({ userId: other.id })
+        .auth(accessToken, { type: "bearer" })
+        .expect(200)
+        .expect("Cache-Control", "no-store");
+
+      assert.deepEqual(body, {
+        id: user.id,
+        name: user.name,
+        email: user.email,
+        role: "customer",
+        createdAt: user.createdAt,
+        updatedAt: user.updatedAt,
+      });
+    });
+
+    test("returns the admin role and preserves full bigint ID precision", async () => {
+      const user = await register("profile-admin@example.test");
+      const adminId = "9007199254740993";
+      await pool.query("UPDATE users SET id = $1 WHERE id = $2", [adminId, user.id]);
+      const { accessToken } = await login(user.email);
+      const { rows: [updated] } = await pool.query(
+        "UPDATE users SET role = 'admin' WHERE id = $1 RETURNING updated_at",
+        [adminId],
+      );
+
+      const { body } = await getProfile().auth(accessToken, { type: "bearer" }).expect(200);
+      assert.deepEqual(body, {
+        ...user,
+        id: adminId,
+        role: "admin",
+        updatedAt: updated.updated_at.toISOString(),
+      });
+    });
+
+    test("requires a valid bearer token for an active session", async () => {
+      const user = await register("profile-bearer@example.test");
+      const session = await login(user.email);
+      const signedIn = () => getProfile().auth(session.accessToken, { type: "bearer" });
+
+      await rejectAccess(getProfile());
+      await rejectAccess(getProfile().auth("invalid", { type: "bearer" }));
+      await rejectAccess(getProfile().auth(expiredAccessToken(session.accessToken), { type: "bearer" }));
+      await signedIn().expect(200);
+      await logout("logout", session).expect(204);
+      await rejectAccess(signedIn());
+    });
+
+    test("returns a generic 500 response when PostgreSQL is unavailable", async (t) => {
+      const user = await register("profile-database-error@example.test");
+      const { accessToken } = await login(user.email);
+      t.mock.method(pool, "query", async () => { throw new Error("test database connection failure"); });
+
+      const error = await expectError(
+        getProfile().auth(accessToken, { type: "bearer" }),
+        500,
+        "INTERNAL_ERROR",
+      );
+      assert.equal(error.message, "Something went wrong on our side");
+    });
   });
 });

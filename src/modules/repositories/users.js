@@ -5,7 +5,8 @@ const PG_UNIQUE_VIOLATION = "23505";
 const EMAIL_UNIQUE_CONSTRAINT = "users_email_key"; // Postgres' default name for UNIQUE on users.email
 
 // Public responses use this projection so they never expose password_hash.
-const PUBLIC_COLUMNS = `id, name, email, role, created_at AS "createdAt"`;
+const PUBLIC_COLUMNS = `id, name, email, role,
+  created_at AS "createdAt", updated_at AS "updatedAt"`;
 
 export async function create({ name, email, passwordHash }, db = pool) {
   try {
@@ -28,6 +29,14 @@ export async function create({ name, email, passwordHash }, db = pool) {
     }
     throw err;
   }
+}
+
+export async function findPublicById(userId, db = pool) {
+  const { rows } = await db.query(
+    `SELECT ${PUBLIC_COLUMNS} FROM users WHERE id = $1`,
+    [userId],
+  );
+  return rows[0];
 }
 
 export async function findCredentialsByEmail(email, db = pool) {

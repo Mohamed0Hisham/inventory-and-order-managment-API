@@ -157,12 +157,18 @@ paths:
       responses:
         "200":
           description: Current user profile.
+          headers:
+            Cache-Control:
+              description: Prevents the profile response from being stored in caches.
+              schema:
+                type: string
+                example: no-store
           content:
             application/json:
               schema:
                 $ref: "#/components/schemas/User"
         "401":
-          $ref: "#/components/responses/Unauthorized"
+          $ref: "#/components/responses/InvalidAccessToken"
         "500":
           $ref: "#/components/responses/InternalError"
   /products:
@@ -497,7 +503,7 @@ components:
             type: string
             example: Bearer
     InvalidAccessToken:
-      description: The bearer access token is missing, invalid, expired, or belongs to a revoked session.
+      description: The bearer access token is missing, invalid, expired, or lacks an active account session.
       headers:
         WWW-Authenticate:
           description: Bearer authentication challenge.
@@ -507,12 +513,7 @@ components:
       content:
         application/json:
           schema:
-            type: object
-            required:
-              - error
-            properties:
-              error:
-                $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
             error:
               code: INVALID_ACCESS_TOKEN
@@ -611,10 +612,11 @@ components:
       content:
         application/json:
           schema:
-            $ref: "#/components/schemas/Error"
+            $ref: "#/components/schemas/ErrorResponse"
           example:
-            code: INTERNAL_ERROR
-            message: An unexpected server error occurred.
+            error:
+              code: INTERNAL_ERROR
+              message: Something went wrong on our side
   schemas:
     Id:
       type: string
@@ -934,6 +936,13 @@ components:
           type: string
           enum:
             - unavailable
+    ErrorResponse:
+      type: object
+      required:
+        - error
+      properties:
+        error:
+          $ref: "#/components/schemas/Error"
     Error:
       type: object
       required:

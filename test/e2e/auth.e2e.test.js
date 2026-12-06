@@ -68,7 +68,7 @@ function startServer({ databaseUrl, port }) {
   };
 }
 
-test("clients can register, sign in, refresh, sign out, and sign out everywhere", { timeout: 30_000 }, async (t) => {
+test("clients can sign in, read their profile, refresh, and sign out", { timeout: 30_000 }, async (t) => {
   const database = await createTestDatabase();
   let server;
   t.after(async () => {
@@ -88,6 +88,9 @@ test("clients can register, sign in, refresh, sign out, and sign out everywhere"
   const login = async (account) => (await post("login").send(account).expect(200)).body;
   const refresh = ({ refreshToken }) => post("refresh").send({ refreshToken });
   const logout = (endpoint, { accessToken }) => post(endpoint).auth(accessToken, { type: "bearer" });
+  const profile = ({ accessToken }) => api.get("/api/v1/users/me")
+    .timeout({ deadline: 5_000 })
+    .auth(accessToken, { type: "bearer" });
 
   const registration = await post("register").send({ ...credentials, name: "Sam" }).expect(201);
   assert.equal(registration.body.email, credentials.email);
@@ -98,9 +101,12 @@ test("clients can register, sign in, refresh, sign out, and sign out everywhere"
   const otherAccount = await login(otherCredentials);
   const refreshedPhone = (await refresh(phone).expect(200)).body;
   assert.notEqual(refreshedPhone.refreshToken, phone.refreshToken);
+  const currentUser = await profile(refreshedPhone).expect(200);
+  assert.deepEqual(currentUser.body, registration.body);
 
   await logout("logout", refreshedPhone).expect(204, "");
   await refresh(refreshedPhone).expect(401);
+  await profile(refreshedPhone).expect(401);
   await logout("logout-all", phone).expect(401).expect("WWW-Authenticate", "Bearer");
   const refreshedDesktop = (await refresh(desktop).expect(200)).body;
 
